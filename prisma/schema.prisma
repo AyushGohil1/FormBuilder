@@ -1,0 +1,172 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// NextAuth required models
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String?   @unique
+  emailVerified DateTime?
+  image         String?
+  accounts      Account[]
+  sessions      Session[]
+  forms         Form[]    @relation("FormOwner")
+  responses     Response[]
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// Form Builder models
+enum QuestionType {
+  SHORT_TEXT
+  LONG_TEXT
+  MULTIPLE_CHOICE
+  CHECKBOX
+  DROPDOWN
+}
+
+model Form {
+  id                    String    @id @default(cuid())
+  ownerId               String
+  title                 String
+  description           String?
+  shareId               String    @unique @default(cuid())
+  isPublished           Boolean   @default(false)
+  allowSingleSubmission Boolean   @default(false)
+  isClosed              Boolean   @default(false)
+  isQuizEnabled         Boolean   @default(false)
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  owner     User       @relation("FormOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  questions Question[]
+  responses Response[]
+
+  @@index([ownerId])
+  @@index([shareId])
+}
+
+model Question {
+  id          String       @id @default(cuid())
+  formId      String
+  type        QuestionType
+  prompt      String
+  required    Boolean      @default(false)
+  order       Int
+  points      Int          @default(0)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  form    Form     @relation(fields: [formId], references: [id], onDelete: Cascade)
+  options Option[]
+  answers Answer[]
+
+  @@index([formId])
+  @@index([formId, order])
+}
+
+model Option {
+  id        String   @id @default(cuid())
+  questionId String
+  label     String
+  order     Int
+  isCorrect Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  selectedInAnswers Answer[] @relation("SelectedOption")
+  answers  AnswerOption[]
+
+  @@index([questionId])
+  @@index([questionId, order])
+}
+
+model Response {
+  id        String    @id @default(cuid())
+  formId    String
+  userId    String?
+  score     Int?
+  createdAt DateTime  @default(now())
+
+  form   Form    @relation(fields: [formId], references: [id], onDelete: Cascade)
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  answers Answer[]
+
+  @@index([formId])
+  @@index([userId])
+}
+
+model Answer {
+  id              String   @id @default(cuid())
+  responseId      String
+  questionId      String
+  text            String?  @db.Text
+  selectedOptionId String?
+  createdAt       DateTime @default(now())
+
+  response        Response      @relation(fields: [responseId], references: [id], onDelete: Cascade)
+  question        Question      @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  selectedOption  Option?       @relation("SelectedOption", fields: [selectedOptionId], references: [id], onDelete: SetNull)
+  selectedOptions AnswerOption[]
+
+  @@index([responseId])
+  @@index([questionId])
+}
+
+model AnswerOption {
+  id        String   @id @default(cuid())
+  answerId  String
+  optionId  String
+  createdAt DateTime @default(now())
+
+  answer Answer @relation(fields: [answerId], references: [id], onDelete: Cascade)
+  option Option @relation(fields: [optionId], references: [id], onDelete: Cascade)
+
+  @@unique([answerId, optionId])
+  @@index([answerId])
+  @@index([optionId])
+}
